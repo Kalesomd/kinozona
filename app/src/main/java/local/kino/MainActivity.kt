@@ -739,7 +739,7 @@ class MainActivity : Activity() {
                 // На очень низком окне (телефон в ландшафте с большой клавиатурой)
                 // прячем верхнюю панель, чтобы полю ввода и диалогу хватало места.
                 val compact = imeShown && !fullscreen &&
-                    availableHeight < (COMPACT_IME_HEIGHT_DP * resources.displayMetrics.density)
+                    availableHeight < (COMPACT_IME_HEIGHT_DP * uiDensity)
                 val compactChanged = compact != imeCompactChrome
                 imeCompactChrome = compact
                 if (compactChanged && ::topBar.isInitialized) updateChromeVisibility()
@@ -775,9 +775,9 @@ class MainActivity : Activity() {
         val loc = IntArray(2)
         root.getLocationOnScreen(loc)
         val gap = dm.heightPixels - (loc[1] + root.height) - legacyStableBottom
-        val ime = gap > (60f * dm.density).toInt()
+        val ime = gap > (60f * uiDensity).toInt()
         val fullscreen = ::fullscreenController.isInitialized && fullscreenController.isFullscreen()
-        val availableDp = root.height / dm.density
+        val availableDp = root.height / uiDensity
         val compact = ime && !fullscreen && availableDp < COMPACT_IME_HEIGHT_DP
         var changed = false
         if (ime != imeVisible) {

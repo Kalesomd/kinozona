@@ -13,13 +13,7 @@
     </style>
 
     <style name="KinoBarButton">
-        <item name="android:layout_height">@dimen/touch_target</item>
-        <item name="android:minHeight">@dimen/touch_target</item>
-        <item name="android:minWidth">@dimen/button_min_width</item>
-        <item name="android:paddingLeft">@dimen/button_padding_horizontal</item>
-        <item name="android:paddingRight">@dimen/button_padding_horizontal</item>
         <item name="android:gravity">center</item>
-        <item name="android:textSize">14sp</item>
         <item name="android:singleLine">true</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
