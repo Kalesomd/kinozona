@@ -994,6 +994,9 @@ class MainActivity : Activity() {
         updateChromeVisibility()
         root.requestApplyInsets()
         remoteInput.onContainerResized()
+        if (::remoteInput.isInitialized) {
+            remoteInput.setFullscreen(fullscreenController.isFullscreen())
+        }
         if (remoteInput.mode == InputMode.CURSOR) {
             remoteInput.clearNativeFocus()
         } else if (!fullscreenController.hasCustomView() && remoteInput.mode == InputMode.FOCUS &&

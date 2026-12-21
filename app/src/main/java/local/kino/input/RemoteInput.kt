@@ -121,6 +121,52 @@ class RemoteInput(
     private var lastOkY = 0f
     private var clickSequence = 0
 
+    // В полноэкранном режиме курсор прячется, как элементы управления видео,
+    // и появляется снова при любом вводе пульта (движение или OK).
+    private var fullscreenActive = false
+    private var cursorAutoHidden = false
+    private val hideCursorRunnable = Runnable {
+        if (fullscreenActive && mode == InputMode.CURSOR) {
+            cursorAutoHidden = true
+            applyCursorVisibility()
+        }
+    }
+
+    private fun applyCursorVisibility() {
+        overlay.visibility =
+            if (mode == InputMode.CURSOR && !(fullscreenActive && cursorAutoHidden)) View.VISIBLE
+            else View.GONE
+    }
+
+    private fun scheduleCursorAutoHide() {
+        mainHandler.removeCallbacks(hideCursorRunnable)
+        if (fullscreenActive && mode == InputMode.CURSOR) {
+            mainHandler.postDelayed(hideCursorRunnable, CURSOR_FULLSCREEN_HIDE_MS)
+        }
+    }
+
+    /** Вызывается оболочкой при входе/выходе из полноэкранного режима. */
+    fun setFullscreen(active: Boolean) {
+        if (fullscreenActive == active) return
+        fullscreenActive = active
+        cursorAutoHidden = false
+        if (active) {
+            applyCursorVisibility()
+            scheduleCursorAutoHide()
+        } else {
+            mainHandler.removeCallbacks(hideCursorRunnable)
+            applyCursorVisibility()
+        }
+    }
+
+    private fun wakeCursor() {
+        if (fullscreenActive && mode == InputMode.CURSOR) {
+            cursorAutoHidden = false
+            applyCursorVisibility()
+            scheduleCursorAutoHide()
+        }
+    }
+
     private val pendingTapRunnable = Runnable {
         if (!pendingTapActive) return@Runnable
         pendingTapActive = false
@@ -160,12 +206,11 @@ class RemoteInput(
         mode = startMode
         stopCursorMotion()
         if (mode == InputMode.CURSOR) {
-            overlay.visibility = View.VISIBLE
             ensureCursor()
             clearNativeFocus()
-        } else {
-            overlay.visibility = View.GONE
         }
+        applyCursorVisibility()
+        scheduleCursorAutoHide()
     }
 
     fun onScriptsReady() {
@@ -177,9 +222,10 @@ class RemoteInput(
             }
         } else if (mode == InputMode.CURSOR) {
             ensureCursor()
-            overlay.visibility = View.VISIBLE
             clearNativeFocus()
         }
+        applyCursorVisibility()
+        scheduleCursorAutoHide()
     }
 
     fun clearNativeFocus() {
@@ -222,12 +268,11 @@ class RemoteInput(
 
     private fun applyModeVisuals() {
         if (mode == InputMode.CURSOR) {
-            overlay.visibility = View.VISIBLE
             ensureCursor()
             clearNativeFocus()
-        } else {
-            overlay.visibility = View.GONE
         }
+        applyCursorVisibility()
+        scheduleCursorAutoHide()
         callbacks.onModeChanged(mode)
     }
 
@@ -312,6 +357,7 @@ class RemoteInput(
                 KeyEvent.ACTION_DOWN -> {
                     if (event.repeatCount == 0) {
                         ensureCursor()
+                        wakeCursor()
                         if (pressedKeys.isEmpty()) {
                             heldStartNanos = System.nanoTime()
                         }
@@ -359,6 +405,7 @@ class RemoteInput(
      */
     private fun handleCursorOkPress() {
         ensureCursor()
+        wakeCursor()
         val now = SystemClock.uptimeMillis()
         val maxDist = DOUBLE_TAP_DISTANCE_DP * uiDensity
         val dx = cursorX - lastOkX
@@ -633,5 +680,6 @@ class RemoteInput(
         private const val SCROLL_FLUSH_INTERVAL_MS = 24L
         private const val DOUBLE_TAP_WINDOW_MS = 300L
         private const val DOUBLE_TAP_DISTANCE_DP = 40f
+        private const val CURSOR_FULLSCREEN_HIDE_MS = 3000L
     }
 }

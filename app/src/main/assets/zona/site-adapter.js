@@ -575,6 +575,14 @@
         try { el = document.elementFromPoint(x, y); } catch (e) { el = null; }
         if (!el) return 'defer';
         try {
+            // Поверхность плеера (включая iframe и перекрывающие её контролы)
+            // всегда откладывает клик, чтобы двойное нажатие переключало полный
+            // экран на всех плеерах, а не только там, где видео без оверлея.
+            if (el.closest && el.closest(
+                'video,#oframeplayer,[data-kino-player],[data-kino-video-surface],[class*="pjs"],iframe'
+            )) {
+                return 'defer';
+            }
             if (el.closest && el.closest(
                 'a[href],button,input:not([type="hidden"]),select,textarea,label,summary,' +
                 '[role="button"],[contenteditable="true"],[onclick]'
@@ -582,18 +590,39 @@
                 allowTextFocus(1800);
                 return 'immediate';
             }
-            if (el.closest && el.closest(
-                'video,#oframeplayer,[data-kino-player],[data-kino-video-surface],[class*="pjs"]'
-            )) {
-                return 'defer';
-            }
         } catch (e2) { /* ignore */ }
         return 'defer';
     }
 
+    function playerFrame() {
+        var wrap = document.querySelector('#oframeplayer');
+        if (wrap) return wrap;
+        var frames = document.querySelectorAll('iframe');
+        var best = null, bestArea = 0;
+        for (var i = 0; i < frames.length; i++) {
+            try {
+                var f = frames[i];
+                if (!isVisible(f)) continue;
+                var r = f.getBoundingClientRect();
+                // Только крупный плеерный iframe, не рекламные баннеры.
+                if (r.width < 300 || r.height < 150) continue;
+                var area = r.width * r.height;
+                if (area > bestArea) { bestArea = area; best = f; }
+            } catch (e) { /* ignore */ }
+        }
+        return best;
+    }
+
     function fullscreenTarget() {
         var v = getMainVideo();
-        if (!v) return null;
+        if (!v) {
+            // Плеер в cross-origin iframe: видео недоступно из оболочки, но
+            // сам iframe можно перевести в полный экран — плеер растянется.
+            var f = playerFrame();
+            if (f && (typeof f.requestFullscreen === 'function' ||
+                typeof f.webkitRequestFullscreen === 'function')) return f;
+            return null;
+        }
         var target = null;
         try {
             target = v.closest('#oframeplayer') ||
