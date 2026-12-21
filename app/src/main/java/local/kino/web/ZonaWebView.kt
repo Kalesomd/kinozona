@@ -93,6 +93,14 @@ class ZonaWebView @JvmOverloads constructor(
         val initialScale = DisplayScale.webInitialScalePercent(context)
         if (initialScale > 0) {
             webView.setInitialScale(initialScale)
+            // При изменении размера WebView (полный экран, клавиатура, поворот)
+            // WebView может вернуть масштаб к системной плотности. Повторно
+            // фиксируем initialScale, чтобы CSS-вьюпорт оставлся прежним.
+            webView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r - l != or - ol || b - t != ob - ot) {
+                    webView.setInitialScale(initialScale)
+                }
+            }
         }
     }
 
