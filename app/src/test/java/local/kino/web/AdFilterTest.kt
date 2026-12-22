@@ -115,4 +115,30 @@ class AdFilterTest {
         assertEquals(null, AdFilter.shouldRewriteVast("https://r3.adstag0102.xyz/code/other/?id=14"))
         assertEquals(null, AdFilter.shouldRewriteVast("https://r4.adstag0102.xyz/code/video-steam/?id=14"))
     }
+
+    @Test
+    fun playerJsSiteFeedIsRewrittenToEmptyVast() {
+        // «Плеер 1» (PlayerJS): wrapper v2.plrjs.org/<site>/<id>.xml ссылается на
+        // VASTAdTagURI https://ru7.zona-tv.link/feed?n=cinema&s=p&p=1...; заполненная
+        // выдача показывает рекламу 1XBET, а без рекламы сервер сам отдаёт пустой VAST.
+        val feed = AdFilter.shouldRewriteVast(
+            "https://ru7.zona-tv.link/feed?n=cinema&s=p&p=1&kinopoisk_id=1382256" +
+                "&page=https://ru7.zona-tv.link/35945255-proekt-konec-svetaad-01-12.html" +
+                "&domain=ru7.zona-tv.link"
+        )
+        assertNotNull(feed)
+        assertEquals("vast-empty-zona-feed", feed!!.id)
+        assertEquals(AdRuleKind.REQUEST_VAST_EMPTY, feed.kind)
+        assertEquals(
+            "vast-empty-zona-feed",
+            AdFilter.shouldRewriteVast("https://ru7.zona-tv.link/feed?n=cinema&s=p&p=1&fb")!!.id
+        )
+        // Служебные и нерекламные пути не затрагиваются.
+        assertEquals(null, AdFilter.shouldRewriteVast("https://ru7.zona-tv.link/feedback?n=cinema&s=p"))
+        assertEquals(null, AdFilter.shouldRewriteVast("https://ru7.zona-tv.link/feed?n=other&s=p&p=1"))
+        assertEquals(null, AdFilter.shouldRewriteVast("https://ru7.zona-tv.link/feed"))
+        assertEquals(null, AdFilter.shouldRewriteVast("https://ru7.zona-tv.link/feed/extra?n=cinema"))
+        assertEquals(null, AdFilter.shouldRewriteVast("https://evil.example/feed?n=cinema&s=p&p=1"))
+        assertEquals(null, AdFilter.shouldRewriteVast("http://ru7.zona-tv.link/feed?n=cinema&s=p&p=1"))
+    }
 }

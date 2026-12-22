@@ -51,6 +51,9 @@ object AdFilter {
     /** VAST-эндпоинт плеера «Плеер 3» (stravers + rmp-vast). */
     const val VAST_HOST_ADSTAG = "r3.adstag0102.xyz"
     const val ADSTAG_VAST_PATH = "/code/video-steam/"
+    /** VAST-фид сайта для «Плеера 1» (PlayerJS): рекламный ролик/баннер 1XBET. */
+    const val ZONA_FEED_PATH = "/feed"
+    const val ZONA_FEED_MARKER = "n=cinema"
     /** Пустой VAST: валидный ответ «реклама не заполнена», чтобы плеер перешёл к контенту. */
     const val EMPTY_VAST_XML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><VAST version=\"3.0\"></VAST>"
 
@@ -104,6 +107,17 @@ object AdFilter {
             evidence = "research.md: живая проверка 2026-12-16 — «Плеер 3» (aboulia.stravers.live + " +
                 "rmp-vast) запрашивает r3.adstag0102.xyz/code/video-steam/?id=14&vast=3; сервер " +
                 "сейчас отвечает nobanner, правило фиксирует пустой VAST на случай заполнения"
+        ),
+        AdRule(
+            id = "vast-empty-zona-feed",
+            kind = AdRuleKind.REQUEST_VAST_EMPTY,
+            match = "https://${NavigationPolicy.TRUSTED_HOST}$ZONA_FEED_PATH",
+            evidence = "research.md: живая проверка 2026-12-22 — «Плеер 1» (PlayerJS) получает " +
+                "VAST-wrapper с v2.plrjs.org/<site>/<id>.xml, который ссылается на VASTAdTagURI " +
+                "https://${NavigationPolicy.TRUSTED_HOST}/feed?n=cinema&s=p&p=N&kinopoisk_id=...; " +
+                "заполненная выдача показывает рекламный ролик/баннер 1XBET. Когда рекламы нет, " +
+                "сам сервер возвращает пустой VAST 3.0 (65 байт), и плеер запускает основной " +
+                "контент, поэтому на запросы /feed?n=cinema... отдаём такой же пустой VAST"
         ),
         AdRule(
             id = "request-ad-video-host-xvacdn77",
@@ -208,6 +222,14 @@ object AdFilter {
         }
         if (host == VAST_HOST_ADSTAG && path == ADSTAG_VAST_PATH) {
             return rules.firstOrNull { it.id == "vast-empty-adstag0102" && it.enabled }
+        }
+        // VAST-фид сайта для PlayerJS («Плеер 1»): только /feed с n=cinema,
+        // чтобы не задеть служебные пути вроде /feedback.
+        if (host == NavigationPolicy.TRUSTED_HOST &&
+            (path == ZONA_FEED_PATH || path == "$ZONA_FEED_PATH/") &&
+            (uri.query ?: "").split('&').contains(ZONA_FEED_MARKER)
+        ) {
+            return rules.firstOrNull { it.id == "vast-empty-zona-feed" && it.enabled }
         }
         return null
     }
