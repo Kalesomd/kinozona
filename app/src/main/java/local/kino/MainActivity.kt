@@ -87,6 +87,7 @@ class MainActivity : Activity() {
     private lateinit var retryButton: TextView
     private lateinit var errorHomeButton: TextView
     private lateinit var emptySearchBanner: LinearLayout
+    private lateinit var compatBanner: LinearLayout
     private lateinit var emptySearchText: TextView
     private lateinit var emptySearchDismiss: TextView
     private lateinit var restrictionBanner: TextView
@@ -186,6 +187,7 @@ class MainActivity : Activity() {
         sessionStore = SessionStore(this)
         parseDebugIntent(intent)
         buildUi()
+        buildCompatBanner()
         setupNavigationIdsAndFocus()
         setupInsets()
         registerNetworkCallback()
@@ -610,8 +612,73 @@ class MainActivity : Activity() {
         )
     }
 
-    private fun setupNavigationIdsAndFocus() {
-        val webId = zonaWebView.webView.id
+    /**
+     * Сайт Zona собран на Tailwind CSS 4, которому нужен современный движок
+     * (Chrome 111+). На старом системном WebView предупреждаем и предлагаем
+     * открыть настройки выбора/обновления WebView.
+     */
+    private fun buildCompatBanner() {
+        val webPkg = try {
+            android.webkit.WebView.getCurrentWebViewPackage()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val version = webPkg.versionName ?: return
+        val major = version.substringBefore('.').toIntOrNull() ?: return
+        if (major >= MIN_SUPPORTED_WEBVIEW_MAJOR) return
+        compatBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = getDrawable(R.drawable.bg_overlay_panel)
+            setPadding(dp(12), 0, dp(4), 0)
+            isClickable = true
+        }
+        val text = TextView(this).apply {
+            text = getString(R.string.webview_outdated, major.toString())
+            setTextColor(getColor(R.color.kino_text))
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(13f))
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            isClickable = true
+            setOnClickListener { openWebViewUpdater(webPkg.packageName) }
+        }
+        compatBanner.addView(
+            text,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val dismiss = makeBarButton(R.string.action_dismiss).apply {
+            setOnClickListener { compatBanner.visibility = View.GONE }
+        }
+        compatBanner.addView(dismiss)
+        appClickableViews.add(dismiss)
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(dp(6), dp(6), dp(6), 0)
+        }
+        column.addView(compatBanner, 1, params)
+    }
+
+    /** Открывает настройки выбора WebView, Play Store или сведения о пакете. */
+    private fun openWebViewUpdater(pkg: String) {
+        val candidates = listOf(
+            Intent("android.settings.WEBVIEW_SETTINGS"),
+            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+        )
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // пробуем следующий вариант
+            }
+        }
+        Toast.makeText(this, R.string.webview_outdated_settings_failed, Toast.LENGTH_LONG).show()
+    }
+
+    private fun setupNavigationIdsAndFocus() {        val webId = zonaWebView.webView.id
         listOf(homeButton, backButton, modeButton, updateButton).forEach { it.nextFocusDownId = webId }
         listOf(seekBackButton, playPauseButton, seekForwardButton, fullscreenButton).forEach {
             it.nextFocusUpId = webId
@@ -1916,5 +1983,8 @@ class MainActivity : Activity() {
     companion object {
         private const val MAX_NAV_CONTEXTS = 20
         private const val COMPACT_IME_HEIGHT_DP = 200f
+        // Tailwind CSS 4 на сайте Zona требует Chrome 111+; на более старом
+        // системном WebView показываем предупреждение с обновлением.
+        private const val MIN_SUPPORTED_WEBVIEW_MAJOR = 111
     }
 }
