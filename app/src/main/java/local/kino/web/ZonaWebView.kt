@@ -38,7 +38,8 @@ class ZonaWebView @JvmOverloads constructor(
     private val callbacks: Callbacks,
     private val debug: Boolean,
     private val filterEnabled: Boolean = true,
-    private val experimentalAdRules: Boolean = false
+    private val experimentalAdRules: Boolean = false,
+    private val forceExplicitViewport: Boolean = false
 ) : FrameLayout(context, attrs) {
 
     interface Callbacks {
@@ -68,6 +69,9 @@ class ZonaWebView @JvmOverloads constructor(
     private var lastAllowedUrl: String? = null
     private var appliedInitialScale = 0
     private var scaleAdjustAttempts = 0
+    // Явный meta viewport (width = ширина WebView в px) для устройств, где
+    // setInitialScale не даёт 1 CSS px на физический px.
+    private var explicitViewport = forceExplicitViewport
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureSettings() {
@@ -97,7 +101,8 @@ class ZonaWebView @JvmOverloads constructor(
         s.safeBrowsingEnabled = true
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
-        appliedInitialScale = DisplayScale.webInitialScalePercent(context)
+        if (explicitViewport) applyExplicitViewportSettings()
+        appliedInitialScale = if (explicitViewport) 0 else DisplayScale.webInitialScalePercent(context)
         if (appliedInitialScale > 0) {
             webView.setInitialScale(appliedInitialScale)
             // При изменении размера WebView (полный экран, клавиатура, поворот)
@@ -115,7 +120,7 @@ class ZonaWebView @JvmOverloads constructor(
 
     /** Пересчитывает масштаб WebView после смены конфигурации экрана. */
     fun updateInitialScale() {
-        if (destroyed) return
+        if (destroyed || explicitViewport) return
         val scale = DisplayScale.webInitialScalePercent(context)
         if (scale != appliedInitialScale) {
             appliedInitialScale = scale
@@ -130,8 +135,9 @@ class ZonaWebView @JvmOverloads constructor(
     /**
      * Страховка для устройств/WebView, где setInitialScale(100) на компактном
      * экране всё равно оставляет плотностный масштаб (CSS-вьюпорт уже ширины
-     * экрана). Проверяет фактическую ширину layout-вьюпорта и при расхождении
-     * один раз корректирует масштаб (до двух попыток на страницу).
+     * экрана). Проверяет фактическую ширину layout-вьюпорта: сначала
+     * корректирует масштаб (до двух попыток), а если WebView масштаб
+     * игнорирует — переключается на явный meta viewport `width=<ширина экрана>`.
      */
     private fun verifyCompactViewport() {
         if (destroyed) return
@@ -139,14 +145,24 @@ class ZonaWebView @JvmOverloads constructor(
         if (DisplayScale.webInitialScalePercent(context) != 100) return
         val viewW = webView.width
         if (viewW <= 0) return
-        webView.evaluateJavascript("(function(){return window.innerWidth|0;})()") { raw ->
+        webView.evaluateJavascript(
+            "(function(){var v=window.visualViewport;" +
+                "return Math.round(v?v.width:innerWidth);})()"
+        ) { raw ->
             if (destroyed) return@evaluateJavascript
             val innerW = raw?.trim()?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
             if (kotlin.math.abs(innerW - viewW) <= 8) {
                 scaleAdjustAttempts = 0
                 return@evaluateJavascript
             }
-            if (scaleAdjustAttempts >= MAX_SCALE_ADJUST_ATTEMPTS) return@evaluateJavascript
+            if (explicitViewport) {
+                if (debug) Log.i(TAG, "viewport-mismatch-explicit viewW=$viewW innerW=$innerW")
+                return@evaluateJavascript
+            }
+            if (scaleAdjustAttempts >= MAX_SCALE_ADJUST_ATTEMPTS) {
+                enableExplicitViewport(viewW, innerW)
+                return@evaluateJavascript
+            }
             val base = if (appliedInitialScale > 0) appliedInitialScale else 100
             val corrected = (base.toFloat() * innerW / viewW).toInt().coerceIn(25, 400)
             if (corrected == appliedInitialScale) return@evaluateJavascript
@@ -169,6 +185,48 @@ class ZonaWebView @JvmOverloads constructor(
                 }
             }, 350L)
         }
+    }
+
+    /** Краткое описание текущего режима масштаба для диагностики. */
+    fun viewportSummary(): String =
+        if (explicitViewport) "meta width (резервный)" else "initialScale=$appliedInitialScale%"
+
+    private fun applyExplicitViewportSettings() {
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = false
+        webView.setInitialScale(0)
+    }
+
+    /** Резервный режим: ширина макета задаётся meta viewport в px экрана. */
+    private fun enableExplicitViewport(viewW: Int, innerW: Int) {
+        if (destroyed || explicitViewport) return
+        explicitViewport = true
+        appliedInitialScale = 0
+        if (debug) Log.i(TAG, "viewport-explicit viewW=$viewW innerW=$innerW")
+        applyExplicitViewportSettings()
+        webView.reload()
+    }
+
+    /**
+     * В явном режиме сообщаем странице ширину макета, равную ширине WebView в
+     * физических px, и явный initial-scale = 1/плотность: 1 CSS px на
+     * физический px независимо от плотности (meta обрабатывается рендерером
+     * даже там, где embedding игнорирует setInitialScale).
+     */
+    private fun injectExplicitViewportMeta(view: WebView) {
+        val width = view.width
+        if (width <= 0) return
+        val density = resources.displayMetrics.density
+        if (density <= 0f) return
+        val initialScale = String.format(Locale.US, "%.4f", 1f / density)
+        view.evaluateJavascript(
+            "(function(){var h=document.head||document.documentElement;if(!h)return false;" +
+                "var m=document.querySelector('meta[name=\"viewport\"]');" +
+                "if(!m){m=document.createElement('meta');m.setAttribute('name','viewport');h.appendChild(m);}" +
+                "m.setAttribute('content','width=$width, initial-scale=$initialScale');" +
+                "return m.getAttribute('content');})()",
+            null
+        )
     }
 
     private val kinoClient: WebViewClient by lazy {
@@ -208,6 +266,7 @@ class ZonaWebView @JvmOverloads constructor(
             if (destroyed) return
             val safeUrl = url ?: return
             if (!NavigationPolicy.isAllowedNavigation(safeUrl, debug)) return
+            if (explicitViewport) injectExplicitViewportMeta(view)
             try {
                 val guard = SiteAdapter.loadAsset(context, SiteAdapter.EARLY_GUARD_SCRIPT)
                 if (guard.isNotEmpty()) {

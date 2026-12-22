@@ -1,6 +1,9 @@
 package local.kino
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -118,6 +121,7 @@ class MainActivity : Activity() {
     private var experimentalAdRules = false
     private var initialValidationPage: String? = null
     private var simulateDriving = false
+    private var forceWvFallback = false
 
     private val navigationContexts = LinkedHashMap<String, NavigationContext>()
     private val lastResumeSaved = HashMap<String, Double>()
@@ -229,9 +233,11 @@ class MainActivity : Activity() {
         experimentalAdRules = false
         initialValidationPage = null
         simulateDriving = false
+        forceWvFallback = false
         if (!debug || intent == null) return
         if (intent.getBooleanExtra("disable_filter", false)) filterEnabled = false
         if (intent.getBooleanExtra("simulate_driving", false)) simulateDriving = true
+        if (intent.getBooleanExtra("force_wv_fallback", false)) forceWvFallback = true
         if (intent.getBooleanExtra("enable_ad_network_rule", false)) experimentalAdRules = true
         val page = intent.getStringExtra("validation_page")
         if (!page.isNullOrBlank()) initialValidationPage = page
@@ -360,7 +366,10 @@ class MainActivity : Activity() {
                 fullscreenController.hideCustomView()
             }
         }
-        zonaWebView = ZonaWebView(this, null, webCallbacks, debug, filterEnabled, experimentalAdRules)
+        zonaWebView = ZonaWebView(
+            this, null, webCallbacks, debug, filterEnabled, experimentalAdRules,
+            forceExplicitViewport = forceWvFallback
+        )
         zonaWebView.webView.id = View.generateViewId()
         contentFrame.addView(
             zonaWebView,
@@ -386,6 +395,10 @@ class MainActivity : Activity() {
         backButton.setOnClickListener { handleBack() }
         modeButton.setOnClickListener { remoteInput.toggleMode() }
         updateButton.setOnClickListener { beginUpdateCheck(manual = true) }
+        updateButton.setOnLongClickListener {
+            showDiagnostics()
+            true
+        }
         seekBackButton.setOnClickListener { seekBy(-10.0) }
         seekForwardButton.setOnClickListener { seekBy(10.0) }
         playPauseButton.setOnClickListener { onPlayPauseClicked() }
@@ -640,6 +653,59 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * uiDensity).roundToInt()
 
     private fun sp(value: Float): Float = value * uiDensity
+
+    /**
+     * Диагностика экрана для отчётов о проблемах вёрстки: версия, фактические
+     * метрики дисплея, эффективная плотность, масштаб и CSS-вьюпорт WebView.
+     * Открывается долгим нажатием на кнопку «Обновить».
+     */
+    private fun showDiagnostics() {
+        val dm = resources.displayMetrics
+        val wv = zonaWebView.webView
+        val pkg = try {
+            packageManager.getPackageInfo(packageName, 0)
+        } catch (_: Exception) {
+            null
+        }
+        val webPkg = try {
+            android.webkit.WebView.getCurrentWebViewPackage()
+        } catch (_: Exception) {
+            null
+        }
+        val base = buildString {
+            appendLine("Версия: ${pkg?.versionName ?: "?"} (${pkg?.longVersionCode ?: 0L})")
+            appendLine("Экран: ${dm.widthPixels}×${dm.heightPixels} px")
+            appendLine("Плотность: ${dm.density} (${dm.densityDpi} dpi)")
+            appendLine("Эффективная плотность: $uiDensity")
+            appendLine("Масштаб WebView: ${zonaWebView.viewportSummary()}")
+            appendLine("Тип: ${if (DisplayScale.isTelevision(this@MainActivity)) "ТВ / leanback" else "обычный Android"}")
+            appendLine("Системный шрифт: ${resources.configuration.fontScale}")
+            appendLine("WebView: ${webPkg?.packageName ?: "?"} ${webPkg?.versionName ?: ""}")
+            appendLine("Область WebView: ${wv.width}×${wv.height} px")
+            appendLine("Ориентация: ${if (dm.widthPixels >= dm.heightPixels) "landscape" else "portrait"}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        }
+        zonaWebView.evaluate(
+            "JSON.stringify({innerWidth:innerWidth,innerHeight:innerHeight," +
+                "devicePixelRatio:devicePixelRatio," +
+                "visualViewportScale:(window.visualViewport?visualViewport.scale:null)," +
+                "scrollWidth:document.documentElement.scrollWidth," +
+                "bodyFont:getComputedStyle(document.body).fontSize})"
+        ) { raw ->
+            if (destroyed) return@evaluate
+            val text = base + "CSS: " + (raw ?: "?")
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Диагностика экрана")
+                .setMessage(text)
+                .setPositiveButton("Закрыть", null)
+                .setNeutralButton("Копировать") { _, _ ->
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("KINO diagnostics", text))
+                }
+                .create()
+            dialog.show()
+        }
+    }
 
     private fun defaultInputMode(): InputMode {
         val pm = packageManager
