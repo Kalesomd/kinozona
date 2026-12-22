@@ -85,6 +85,11 @@ class ZonaWebView @JvmOverloads constructor(
         s.displayZoomControls = false
         s.useWideViewPort = false
         s.loadWithOverviewMode = false
+        // Системный масштаб шрифта (font_scale) WebView по умолчанию применяет
+        // к тексту страницы (textZoom), из-за чего на авто-головных устройствах
+        // с крупным системным шрифтом сайт «раздувается» даже при нормальном
+        // вьюпорте. Фиксируем 100%, чтобы вёрстка не зависела от font_scale.
+        s.textZoom = 100
         // Не передаём фокус первому полю ввода страницы при загрузке:
         // иначе на ТВ сразу открывается экранная клавиатура.
         s.setNeedInitialFocus(false)
