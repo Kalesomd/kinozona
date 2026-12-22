@@ -26,16 +26,27 @@ class DisplayScaleTest {
     }
 
     @Test
-    fun compactLandscapeCarNormalizesHighDensityTo800x454Grid() {
+    fun compactCarNormalizesHighDensityTo800x454Grid() {
         // Автомобильная приставка 800×454 на обычном Android может сообщать
-        // плотность 160/240/320 dpi: эффективная сетка всегда 800×454 dp.
+        // плотность 160/240/320/480 dpi: эффективная сетка всегда 800×454 dp.
         assertEquals(1.0f, DisplayScale.computeUiDensity(800, 454, 1.0f, false), 0.001f)
         assertEquals(1.0f, DisplayScale.computeUiDensity(800, 454, 1.5f, false), 0.001f)
         assertEquals(1.0f, DisplayScale.computeUiDensity(800, 454, 2.0f, false), 0.001f)
-        assertTrue(DisplayScale.isCompactLandscape(800, 454))
-        assertTrue(DisplayScale.isCompactLandscape(1024, 600))
-        assertFalse(DisplayScale.isCompactLandscape(454, 800))
-        assertFalse(DisplayScale.isCompactLandscape(1920, 1080))
+        assertEquals(1.0f, DisplayScale.computeUiDensity(800, 454, 3.0f, false), 0.001f)
+        // Низкую системную плотность не задираем вверх.
+        assertEquals(0.75f, DisplayScale.computeUiDensity(800, 454, 0.75f, false), 0.001f)
+        assertTrue(DisplayScale.isCompactScreen(800, 454))
+        assertTrue(DisplayScale.isCompactScreen(1024, 600))
+        // Activity зафиксирована в landscape: если метрики на старте пришли
+        // в портретном порядке (454×800), масштаб всё равно нормализуется.
+        assertTrue(DisplayScale.isCompactScreen(454, 800))
+        assertEquals(1.0f, DisplayScale.computeUiDensity(454, 800, 2.0f, false), 0.001f)
+        // 1280×720 при 320 dpi — тоже компактный экран (960×540 dp).
+        assertTrue(DisplayScale.isCompactScreen(1280, 720))
+        assertEquals(1.3333f, DisplayScale.computeUiDensity(1280, 720, 2.0f, false), 0.001f)
+        assertEquals(1.3333f, DisplayScale.computeUiDensity(1280, 720, 1.3333f, false), 0.001f)
+        assertFalse(DisplayScale.isCompactScreen(1920, 1080))
+        assertEquals(1.5f, DisplayScale.computeUiDensity(1920, 1080, 1.5f, false), 0.001f)
         // 1024×600 при 240 dpi нормализуется к 540 dp по короткой стороне.
         assertEquals(1.1111f, DisplayScale.computeUiDensity(1024, 600, 1.5f, false), 0.001f)
     }
@@ -59,11 +70,12 @@ class DisplayScaleTest {
     }
 
     @Test
-    fun compactLandscapeCarGets800CssPxViewportAtAnyDensity() {
-        // 800×454: 100% даёт CSS-вьюпорт 800 px независимо от 160/240/320 dpi.
+    fun compactCarGetsViewportEqualToPhysicalWidthAtAnyDensity() {
+        // 800×454: 100% даёт CSS-вьюпорт 800 px независимо от 160–480 dpi.
         assertEquals(100, DisplayScale.computeWebInitialScalePercent(800, 454, false))
         assertEquals(100, DisplayScale.computeWebInitialScalePercent(1024, 600, false))
-        // Портретный компактный экран не трогаем.
-        assertEquals(0, DisplayScale.computeWebInitialScalePercent(454, 800, false))
+        assertEquals(100, DisplayScale.computeWebInitialScalePercent(1280, 720, false))
+        // Портретный порядок метрик на компактном экране — тот же масштаб.
+        assertEquals(100, DisplayScale.computeWebInitialScalePercent(454, 800, false))
     }
 }

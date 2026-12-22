@@ -66,6 +66,8 @@ class ZonaWebView @JvmOverloads constructor(
     private var pageFailed = false
     private var destroyed = false
     private var lastAllowedUrl: String? = null
+    private var appliedInitialScale = 0
+    private var scaleAdjustAttempts = 0
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureSettings() {
@@ -90,17 +92,77 @@ class ZonaWebView @JvmOverloads constructor(
         s.safeBrowsingEnabled = true
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
-        val initialScale = DisplayScale.webInitialScalePercent(context)
-        if (initialScale > 0) {
-            webView.setInitialScale(initialScale)
+        appliedInitialScale = DisplayScale.webInitialScalePercent(context)
+        if (appliedInitialScale > 0) {
+            webView.setInitialScale(appliedInitialScale)
             // При изменении размера WebView (полный экран, клавиатура, поворот)
             // WebView может вернуть масштаб к системной плотности. Повторно
-            // фиксируем initialScale, чтобы CSS-вьюпорт оставлся прежним.
+            // фиксируем масштаб, чтобы CSS-вьюпорт оставался прежним.
             webView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-                if (r - l != or - ol || b - t != ob - ot) {
-                    webView.setInitialScale(initialScale)
+                if (appliedInitialScale > 0 &&
+                    (r - l != or - ol || b - t != ob - ot)
+                ) {
+                    webView.setInitialScale(appliedInitialScale)
                 }
             }
+        }
+    }
+
+    /** Пересчитывает масштаб WebView после смены конфигурации экрана. */
+    fun updateInitialScale() {
+        if (destroyed) return
+        val scale = DisplayScale.webInitialScalePercent(context)
+        if (scale != appliedInitialScale) {
+            appliedInitialScale = scale
+            scaleAdjustAttempts = 0
+            webView.setInitialScale(scale)
+        }
+        if (appliedInitialScale > 0) {
+            webView.requestLayout()
+        }
+    }
+
+    /**
+     * Страховка для устройств/WebView, где setInitialScale(100) на компактном
+     * экране всё равно оставляет плотностный масштаб (CSS-вьюпорт уже ширины
+     * экрана). Проверяет фактическую ширину layout-вьюпорта и при расхождении
+     * один раз корректирует масштаб (до двух попыток на страницу).
+     */
+    private fun verifyCompactViewport() {
+        if (destroyed) return
+        if (DisplayScale.isTelevision(context)) return
+        if (DisplayScale.webInitialScalePercent(context) != 100) return
+        val viewW = webView.width
+        if (viewW <= 0) return
+        webView.evaluateJavascript("(function(){return window.innerWidth|0;})()") { raw ->
+            if (destroyed) return@evaluateJavascript
+            val innerW = raw?.trim()?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
+            if (kotlin.math.abs(innerW - viewW) <= 8) {
+                scaleAdjustAttempts = 0
+                return@evaluateJavascript
+            }
+            if (scaleAdjustAttempts >= MAX_SCALE_ADJUST_ATTEMPTS) return@evaluateJavascript
+            val base = if (appliedInitialScale > 0) appliedInitialScale else 100
+            val corrected = (base.toFloat() * innerW / viewW).toInt().coerceIn(25, 400)
+            if (corrected == appliedInitialScale) return@evaluateJavascript
+            scaleAdjustAttempts++
+            appliedInitialScale = corrected
+            webView.setInitialScale(corrected)
+            if (debug) Log.i(TAG, "viewport-adjust viewW=$viewW innerW=$innerW scale=$corrected")
+            handler.postDelayed({
+                if (destroyed) return@postDelayed
+                webView.evaluateJavascript("(function(){return window.innerWidth|0;})()") { raw2 ->
+                    if (destroyed) return@evaluateJavascript
+                    val iw2 = raw2?.trim()?.trim('"')?.toIntOrNull() ?: return@evaluateJavascript
+                    if (kotlin.math.abs(iw2 - viewW) > 8 && scaleAdjustAttempts < MAX_SCALE_ADJUST_ATTEMPTS) {
+                        scaleAdjustAttempts++
+                        if (debug) Log.i(TAG, "viewport-reload innerW=$iw2 expected=$viewW")
+                        webView.reload()
+                    } else if (kotlin.math.abs(iw2 - viewW) <= 8) {
+                        scaleAdjustAttempts = 0
+                    }
+                }
+            }, 350L)
         }
     }
 
@@ -157,6 +219,7 @@ class ZonaWebView @JvmOverloads constructor(
             if (!NavigationPolicy.isAllowedNavigation(safeUrl, debug)) return
             callbacks.onNavigationChanged(view.canGoBack())
             if (pageFailed) return
+            verifyCompactViewport()
             injectScripts(safeUrl, pageGeneration)
         }
 
@@ -432,5 +495,6 @@ class ZonaWebView @JvmOverloads constructor(
     companion object {
         private const val TAG = "KinoWeb"
         private const val BRIDGE_NAME = "KinoHost"
+        private const val MAX_SCALE_ADJUST_ATTEMPTS = 2
     }
 }

@@ -112,7 +112,7 @@ class MainActivity : Activity() {
     private val debug: Boolean by lazy {
         (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
-    private val uiDensity: Float by lazy { DisplayScale.uiDensity(this) }
+    private var uiDensity: Float = 1f
 
     private var filterEnabled = true
     private var experimentalAdRules = false
@@ -159,6 +159,19 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Плотность считается до построения интерфейса: dp()/sp() и WebView
+        // должны сразу получить нормализованный масштаб, даже если метрики
+        // дисплея на старте пришли в неожиданном порядке/состоянии.
+        uiDensity = DisplayScale.uiDensity(this)
+        if (debug) {
+            val dm = resources.displayMetrics
+            android.util.Log.i(
+                "KinoScale",
+                "screen=${dm.widthPixels}x${dm.heightPixels} density=${dm.density} " +
+                    "uiDensity=$uiDensity tv=${DisplayScale.isTelevision(this)} " +
+                    "webScale=${DisplayScale.webInitialScalePercent(this)}"
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
             window.statusBarColor = Color.TRANSPARENT
@@ -1775,6 +1788,16 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (::root.isInitialized) {
+            val newDensity = DisplayScale.uiDensity(this)
+            if (kotlin.math.abs(newDensity - uiDensity) > 0.001f) {
+                // Смена разрешения/плотности/ориентации должна перестроить все
+                // dp/sp-размеры и масштаб WebView, а не оставлять старые.
+                recreate()
+                return
+            }
+            if (::zonaWebView.isInitialized) zonaWebView.updateInitialScale()
+        }
         root.requestApplyInsets()
         if (::remoteInput.isInitialized) remoteInput.onContainerResized()
     }
