@@ -488,3 +488,4 @@ WebView по умолчанию применяет Android `font_scale` к те�
 - Диагностика: выведен список «com.google.android.webview 66.0.3359.158 (текущий)», «org.chromium.webview_shell 1.0».
 - Pixel 6 / WebView 145: баннер не показывается.
 - Юнит-тесты 25/25; lint 0 ошибок; debug/release собраны.
+- **Релиз `v0.1.14`:** опубликован через GitHub Actions (<https://github.com/Kalesomd/kinozona/releases/tag/v0.1.14>, `kino-v0.1.14.apk` 2 656 099 байт, SHA-256 `6a9abb2a758d4834e87711b0672ebe3d9a84d8472b921ecd34c64e3b0cff96e3`; контрольная сумма совпала с `.sha256`, `versionName=0.1.14`, `versionCode=1014`, юнит-тесты 25/25 в CI).
