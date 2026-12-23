@@ -646,6 +646,11 @@ class MainActivity : Activity() {
             text,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         )
+        val settings = makeBarButton(R.string.webview_settings_button).apply {
+            setOnClickListener { openWebViewProviderSettings() }
+        }
+        compatBanner.addView(settings)
+        appClickableViews.add(settings)
         val dismiss = makeBarButton(R.string.action_dismiss).apply {
             setOnClickListener { compatBanner.visibility = View.GONE }
         }
@@ -676,6 +681,52 @@ class MainActivity : Activity() {
             }
         }
         Toast.makeText(this, R.string.webview_outdated_settings_failed, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Открывает системный экран выбора реализации WebView, а если он недоступен —
+     * раздел «Для разработчиков» (там на Android 11 находится «Реализация WebView»).
+     */
+    private fun openWebViewProviderSettings() {
+        val candidates = listOf(
+            Intent("android.settings.WEBVIEW_SETTINGS"),
+            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        for (intent in candidates) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {
+                // пробуем следующий вариант
+            }
+        }
+        Toast.makeText(this, R.string.webview_outdated_settings_failed, Toast.LENGTH_LONG).show()
+    }
+
+    /** Список установленных WebView/Chrome-пакетов с версиями и отметкой текущего. */
+    private fun webViewProvidersSummary(current: android.content.pm.PackageInfo?): String {
+        val known = setOf(
+            "com.android.webview", "com.google.android.webview", "com.android.chrome",
+            "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+            "org.chromium.android_webview", "org.bromite.webview", "us.spotco.mulch_wv"
+        )
+        val installed = try {
+            packageManager.getInstalledPackages(0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val rows = installed
+            .filter { it.packageName in known || it.packageName.contains("webview", ignoreCase = true) }
+            .sortedBy { it.packageName }
+        if (rows.isEmpty()) return "  — не найдены\n"
+        val currentName = current?.packageName
+        val sb = StringBuilder()
+        for (p in rows) {
+            val mark = if (p.packageName == currentName) " (текущий)" else ""
+            sb.append("  ${p.packageName} ${p.versionName ?: "?"}$mark\n")
+        }
+        return sb.toString()
     }
 
     private fun setupNavigationIdsAndFocus() {        val webId = zonaWebView.webView.id
@@ -748,6 +799,8 @@ class MainActivity : Activity() {
             appendLine("Тип: ${if (DisplayScale.isTelevision(this@MainActivity)) "ТВ / leanback" else "обычный Android"}")
             appendLine("Системный шрифт: ${resources.configuration.fontScale}")
             appendLine("WebView: ${webPkg?.packageName ?: "?"} ${webPkg?.versionName ?: ""}")
+            appendLine(resources.getString(R.string.webview_providers_title) + ":")
+            append(webViewProvidersSummary(webPkg))
             appendLine("Область WebView: ${wv.width}×${wv.height} px")
             appendLine("Ориентация: ${if (dm.widthPixels >= dm.heightPixels) "landscape" else "portrait"}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -761,14 +814,25 @@ class MainActivity : Activity() {
         ) { raw ->
             if (destroyed) return@evaluate
             val text = base + "CSS: " + (raw ?: "?")
+            if (debug) android.util.Log.i("KinoDiag", text.replace("\n", " | "))
+            val scroll = android.widget.ScrollView(this)
+            val message = TextView(this).apply {
+                this.text = text
+                setTextColor(getColor(R.color.kino_text))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, sp(13f))
+                setTextIsSelectable(true)
+                setPadding(dp(20), dp(12), dp(20), dp(12))
+            }
+            scroll.addView(message)
             val dialog = AlertDialog.Builder(this)
                 .setTitle("Диагностика экрана")
-                .setMessage(text)
-                .setPositiveButton("Закрыть", null)
+                .setView(scroll)
+                .setPositiveButton("Настройки WebView") { _, _ -> openWebViewProviderSettings() }
                 .setNeutralButton("Копировать") { _, _ ->
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     cm.setPrimaryClip(ClipData.newPlainText("KINO diagnostics", text))
                 }
+                .setNegativeButton("Закрыть", null)
                 .create()
             dialog.show()
         }

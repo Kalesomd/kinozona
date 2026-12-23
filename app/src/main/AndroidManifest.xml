@@ -15,6 +15,25 @@
         android:name="android.hardware.type.television"
         android:required="false" />
 
+    <!-- Видимость установленных WebView/браузеров для диагностики на Android 11+. -->
+    <queries>
+        <package android:name="com.android.webview" />
+        <package android:name="com.google.android.webview" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <package android:name="com.chrome.dev" />
+        <package android:name="com.chrome.canary" />
+        <package android:name="org.chromium.android_webview" />
+        <package android:name="org.bromite.webview" />
+        <package android:name="us.spotco.mulch_wv" />
+        <intent>
+            <action android:name="android.settings.WEBVIEW_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.APPLICATION_DEVELOPMENT_SETTINGS" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
