@@ -28,6 +28,7 @@
     <string name="webview_outdated_settings_failed">Не удалось открыть настройки WebView. Обновите Android System WebView вручную.</string>
     <string name="webview_settings_button">Настройки</string>
     <string name="webview_providers_title">Установленные WebView/Chrome</string>
+    <string name="webview_install_button">Установить WebView</string>
     <string name="driving_restricted">Просмотр видео доступен только на стоянке</string>
     <string name="update_button">Обновить</string>
     <string name="update_button_description">Проверить обновления KINO</string>

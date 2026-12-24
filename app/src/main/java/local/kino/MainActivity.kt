@@ -33,6 +33,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Button
 import android.widget.Toast
 import local.kino.input.CursorOverlayView
 import local.kino.input.RemoteInput
@@ -816,6 +817,9 @@ class MainActivity : Activity() {
             val text = base + "CSS: " + (raw ?: "?")
             if (debug) android.util.Log.i("KinoDiag", text.replace("\n", " | "))
             val scroll = android.widget.ScrollView(this)
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+            }
             val message = TextView(this).apply {
                 this.text = text
                 setTextColor(getColor(R.color.kino_text))
@@ -823,7 +827,20 @@ class MainActivity : Activity() {
                 setTextIsSelectable(true)
                 setPadding(dp(20), dp(12), dp(20), dp(12))
             }
-            scroll.addView(message)
+            container.addView(message)
+            val installButton = Button(this).apply {
+                this.text = getString(R.string.webview_install_button)
+                setOnClickListener {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Kalesomd/kinozona/releases/tag/0#%3A~%3Atext%3Dcom.google.android.webview_158.0.8127.93%2D812709303_minAPI29.arm64%2Dv8a.armeabi%2Dv7a.nodpi._apkmirror.com.apk"))
+                    try {
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Не удалось открыть ссылку", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            container.addView(installButton)
+            scroll.addView(container)
             val dialog = AlertDialog.Builder(this)
                 .setTitle("Диагностика экрана")
                 .setView(scroll)
