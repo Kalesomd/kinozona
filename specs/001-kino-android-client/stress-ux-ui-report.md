@@ -489,3 +489,18 @@ WebView по умолчанию применяет Android `font_scale` к те�
 - Pixel 6 / WebView 145: баннер не показывается.
 - Юнит-тесты 25/25; lint 0 ошибок; debug/release собраны.
 - **Релиз `v0.1.14`:** опубликован через GitHub Actions (<https://github.com/Kalesomd/kinozona/releases/tag/v0.1.14>, `kino-v0.1.14.apk` 2 656 099 байт, SHA-256 `6a9abb2a758d4834e87711b0672ebe3d9a84d8472b921ecd34c64e3b0cff96e3`; контрольная сумма совпала с `.sha256`, `versionName=0.1.14`, `versionCode=1014`, юнит-тесты 25/25 в CI).
+
+## 21. Ссылка на установщик WebView в диагностике (v0.1.15)
+
+**Запрос.** Добавить в «Диагностику экрана» ссылку на установщик WebView, который пользователь выложил в релизы.
+
+### Изменения
+
+- `MainActivity.kt`: в диалог «Диагностика экрана» добавлена кнопка **«Установить WebView»**, открывающая браузер по ссылке на APK установщик WebView (`com.google.android.webview_158.0.8127.93…`).
+- `strings.xml`: новая строка «Установить WebView».
+- Версия повышена до **0.1.15** (tag `v0.1.15`, versionCode `1015`).
+
+### Проверка
+
+- Юнит-тесты 25/25; lint 0 ошибок; debug/release собраны.
+- **Релиз `v0.1.15`:** опубликован через GitHub Actions (<https://github.com/Kalesomd/kinozona/releases/tag/v0.1.15>, `kino-v0.1.15.apk` 2 656 099 байт, SHA-256 `ee95d52490106c3f34210179af2a3993cc87a0625f363f86cc2c27eda4870335`; контрольная сумма совпала с `.sha256`, `versionName=0.1.15`, `versionCode=1015`, юнит-тесты 25/25 в CI).
